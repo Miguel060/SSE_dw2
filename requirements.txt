@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Votação de Emojis em Tempo Real</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    h1 { font-size: 2rem; margin-bottom: 0.5rem; }
+    p  { color: #aaa; margin-bottom: 2rem; font-size: 0.95rem; }
+
+    .status {
+      font-size: 0.8rem;
+      padding: 4px 12px;
+      border-radius: 20px;
+      margin-bottom: 2rem;
+      background: #333;
+    }
+    .status.conectado { background: #1a6b3a; color: #7fff9a; }
+    .status.desconectado { background: #6b1a1a; color: #ff9a9a; }
+
+    .emojis {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      justify-content: center;
+      margin-bottom: 2.5rem;
+    }
+
+    .card {
+      background: #16213e;
+      border: 2px solid #0f3460;
+      border-radius: 16px;
+      padding: 1.5rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.2s;
+      min-width: 120px;
+    }
+    .card:hover { border-color: #e94560; transform: scale(1.05); }
+    .card:active { transform: scale(0.97); }
+
+    .emoji-icon { font-size: 3rem; display: block; margin-bottom: 0.5rem; }
+    .votos { font-size: 1.8rem; font-weight: bold; color: #e94560; }
+    .label { font-size: 0.75rem; color: #888; margin-top: 2px; }
+
+    .total { color: #aaa; font-size: 0.9rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+
+<h1>🗳️ Votação em Tempo Real</h1>
+<p>Clique num emoji para votar. Os resultados atualizam para todos instantaneamente via SSE.</p>
+
+<div id="status" class="status desconectado">⚪ Conectando...</div>
+
+<div class="emojis" id="emojis"></div>
+
+<div class="total" id="total">Total de votos: 0</div>
+
+<script>
+  const EMOJIS = ["😂", "❤️", "🔥", "👍", "😮"];
+  let votos = {};
+
+  // Renderiza os cards
+  const container = document.getElementById("emojis");
+  EMOJIS.forEach(emoji => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.id = `card-${emoji}`;
+    card.innerHTML = `
+      <span class="emoji-icon">${emoji}</span>
+      <div class="votos" id="votos-${emoji}">0</div>
+      <div class="label">votos</div>
+    `;
+    card.onclick = () => votar(emoji);
+    container.appendChild(card);
+  });
+
+  function atualizarUI(dados) {
+    votos = dados;
+    let total = 0;
+    EMOJIS.forEach(emoji => {
+      const el = document.getElementById(`votos-${emoji}`);
+      if (el) el.textContent = dados[emoji] ?? 0;
+      total += dados[emoji] ?? 0;
+    });
+    document.getElementById("total").textContent = `Total de votos: ${total}`;
+  }
+
+  // Conecta ao SSE
+  const evtSource = new EventSource("/eventos");
+
+  evtSource.onopen = () => {
+    const el = document.getElementById("status");
+    el.textContent = "🟢 Conectado (SSE ativo)";
+    el.className = "status conectado";
+  };
+
+  evtSource.onmessage = (e) => {
+    const dados = JSON.parse(e.data);
+    atualizarUI(dados);
+  };
+
+  evtSource.onerror = () => {
+    const el = document.getElementById("status");
+    el.textContent = "🔴 Desconectado — tentando reconectar...";
+    el.className = "status desconectado";
+  };
+
+  // Envia voto ao servidor
+  async function votar(emoji) {
+    try {
+      await fetch(`/votar/${encodeURIComponent(emoji)}`, { method: "POST" });
+    } catch (err) {
+      console.error("Erro ao votar:", err);
+    }
+  }
+</script>
+</body>
+</html>
